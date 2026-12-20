@@ -9958,25 +9958,25 @@
                     } else if (state.stepbackTimer > 0) {
                         state.stepbackTimer = Math.max(0, state.stepbackTimer - dt);
                         const prog = Math.max(0, Math.min(1, 1 - state.stepbackTimer / (state.stepbackDuration || 0.42)));
-                        // Smooth ease-in-out hop curve (zero harsh start/stop jerk)
+                        // Smooth ease-in-out hop curve (~80% of original separation distance)
                         const stepCurve = Math.sin(Math.pow(prog, 0.72) * Math.PI);
-                        const stepSpeed = stepCurve * (4.8 + buildMods.crossoverBurstBonus * 0.42);
+                        const stepSpeed = stepCurve * (6.85 + buildMods.crossoverBurstBonus * 0.68);
                         state.pos.x += state.stepbackDir.x * stepSpeed * dt;
                         state.pos.z += state.stepbackDir.z * stepSpeed * dt;
-                        state.stepbackHopY = Math.sin(prog * Math.PI) * 0.20;
+                        state.stepbackHopY = Math.sin(prog * Math.PI) * 0.22;
                     } else if (state.crossoverTimer > 0) {
                         const dur = state.crossoverDuration || 0.34;
                         const cProg = Math.max(0, Math.min(1, 1 - state.crossoverTimer / dur));
                         let burstSpeed;
                         if (state.crossoverType === 'crab_hesi') {
-                            // Longer floating lateral glide -> soft hesitation hover -> smooth pound push
+                            // Smooth floating lateral glide -> soft hesitation hover -> smooth pound push
                             const glideBell = Math.sin(Math.min(1, cProg / 0.66) * Math.PI);
                             const popBell = Math.sin(Math.max(0, (cProg - 0.58) / 0.42) * Math.PI);
-                            burstSpeed = (4.55 + buildMods.crossoverBurstBonus * 0.50) * (glideBell * 1.0 + popBell * 0.62);
+                            burstSpeed = (6.3 + buildMods.crossoverBurstBonus * 0.70) * (glideBell * 1.0 + popBell * 0.62);
                         } else {
-                            // Fluid bell-curve lateral burst (smooth acceleration in and smooth plant out)
+                            // Fluid bell-curve lateral burst (~78% of original crossover distance)
                             const easeBell = Math.pow(Math.sin(cProg * Math.PI), 0.85);
-                            burstSpeed = (3.8 + buildMods.crossoverBurstBonus * 0.45) * easeBell;
+                            burstSpeed = (7.0 + buildMods.crossoverBurstBonus * 0.72) * easeBell;
                         }
                         state.pos.x += state.crossoverDir.x * burstSpeed * dt;
                         state.pos.z += state.crossoverDir.z * burstSpeed * dt;
