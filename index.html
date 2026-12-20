@@ -2508,7 +2508,7 @@
                     </span>
                     <span class="mp-badge" id="mpBadge">1v1 TO 21</span>
                 </div>
-                <p id="headerSubtitle">WASD move • Shift sprint • H crossover • X stepback • Hold E shoot/layup • Shift+Move+E fadeaway • Run+Shift+E dunk • Q pass (2v2) • R steal • M menu</p>
+                <p id="headerSubtitle">WASD move • Shift sprint • Z/C cross left/right (same hand = crab hesi) • X stepback • Hold E shoot/layup • Shift+Move+E fadeaway • Run+Shift+E dunk • Q pass (2v2) • R steal • M menu</p>
             </div>
             <div class="stats-bar">
                 <div class="stat-box">
@@ -2564,8 +2564,12 @@
                     <div class="keycap" id="keyD">D</div>
                 </div>
                 <div class="wasd-row">
-                    <div class="keycap wide" id="keyShift">SHIFT</div>
+                    <div class="keycap" id="keyZ">Z</div>
                     <div class="keycap" id="keyX">X</div>
+                    <div class="keycap" id="keyC">C</div>
+                </div>
+                <div class="wasd-row">
+                    <div class="keycap wide" id="keyShift">SHIFT</div>
                 </div>
             </div>
 
@@ -2684,7 +2688,7 @@
                 <div class="controls-grid">
                     <div><span class="key-hint">WASD</span> Move</div>
                     <div><span class="key-hint">Shift</span> Sprint</div>
-                    <div><span class="key-hint">H</span> Crossover</div>
+                    <div><span class="key-hint">Z / C</span> Cross L / R (Crab Hesi)</div>
                     <div><span class="key-hint">X</span> Stepback</div>
                     <div><span class="key-hint">E</span> Shoot / Layup / Jump</div>
                     <div><span class="key-hint">Run+Shift+E</span> Slam Dunk</div>
@@ -2775,7 +2779,7 @@
             </div>
 
             <div class="main-menu-footer">
-                <span>Controls: WASD Move · Shift Sprint · H Crossover · X Stepback · Hold E Shoot/Layup · Run+Shift+E Dunk · Q Pass (2v2) · R Steal · M Menu</span>
+                <span>Controls: WASD Move · Shift Sprint · Z/C Cross L/R (Crab Hesi) · X Stepback · Hold E Shoot/Layup · Run+Shift+E Dunk · Q Pass (2v2) · R Steal · M Menu</span>
                 <span id="mainMenuCareerLine">Career Points: 0 · Best Streak: 0</span>
             </div>
         </div>
@@ -3791,9 +3795,11 @@
             s: document.getElementById('keyS'),
             d: document.getElementById('keyD'),
             shift: document.getElementById('keyShift'),
-            x: document.getElementById('keyX')
+            z: document.getElementById('keyZ'),
+            x: document.getElementById('keyX'),
+            c: document.getElementById('keyC')
         };
-        const keys = { w: false, a: false, s: false, d: false, shift: false, x: false };
+        const keys = { w: false, a: false, s: false, d: false, shift: false, z: false, x: false, c: false };
 
         const HOOP_POS = new THREE.Vector3(0, 3.05, -13.25);
         const RIM_RADIUS = 0.45;
@@ -4185,7 +4191,7 @@
             },
             {
                 id: 'ball_hawk',
-                name: 'Glove Pickpocket',
+                name: 'Thief Pickpocket',
                 shortName: 'Pickpocket',
                 pos: 'PG',
                 heightIn: 75, // 6'3"
@@ -4577,6 +4583,7 @@
             oppUsername: 'Opponent',
             oppPlayerId: '',
             oppHeightIn: 78,
+            oppOnAStringTier: 0,
             ballOwner: 'host', // Authoritative owner: 'host', 'guest', or 'air'
             possSeq: 0,
             desyncTicks: 0,
@@ -6079,129 +6086,171 @@
                 lHipX = 0.08; lKneeX = 0.22;
                 rHipX = 0.08; rKneeX = 0.22;
             } else if (p.stepbackTimer > 0 && p.hasBall) {
-                // Revamped Snatch-Back / Harden Stepback: Hard Front Plant -> Under-Snatch -> Balanced Gather
-                smoothRate = 28;
-                const dur = p.stepbackDuration || 0.36;
+                // Smooth Snatch-Back / Harden Stepback: Fluid Front Plant -> Under-Snatch -> Balanced Gather
+                smoothRate = 15;
+                const dur = p.stepbackDuration || 0.42;
                 const prog = Math.max(0, Math.min(1, 1 - p.stepbackTimer / dur));
                 const hand = p.dribbleHand || 1;
-                if (prog < 0.40) {
-                    const p1 = prog / 0.40;
-                    const plant = Math.sin(p1 * Math.PI);
-                    bodyDrop = -0.26 * plant;
-                    torsoX = 0.38 * plant;
-                    torsoY = -hand * 0.28 * plant;
-                    torsoZ = -hand * 0.14 * plant;
-                    // Snatch hand reaches low in front of planted knee to pull ball back
-                    const snatchShX = -1.18 * plant - 0.45;
-                    const snatchElX = -0.58;
-                    if (hand > 0) {
-                        rShX = snatchShX; rShY = 0.28 * plant; rShZ = -0.12; rElX = snatchElX; rWrX = 0.52;
-                        lShX = -0.78; lShY = -0.36; lShZ = 0.34; lElX = -1.10;
-                    } else {
-                        lShX = snatchShX; lShY = -0.28 * plant; lShZ = 0.12; lElX = snatchElX; lWrX = 0.52;
-                        rShX = -0.78; rShY = 0.36; rShZ = -0.34; rElX = -1.10;
-                    }
-                    // Aggressive front plant lunge
-                    lHipX = -0.72 * plant; lKneeX = 1.08 * plant + 0.18;
-                    rHipX = 0.38 * plant; rKneeX = 0.56 * plant + 0.18;
+                const plant = Math.sin(Math.min(1, prog / 0.48) * Math.PI);
+                const gRaw = Math.max(0, Math.min(1, (prog - 0.34) / 0.66));
+                const g = gRaw * gRaw * (3 - 2 * gRaw);
+                const hop = Math.sin(g * Math.PI);
+                bodyDrop = -0.22 * plant - 0.12 * (1 - hop * 0.65) * g;
+                torsoX = 0.32 * plant + (-0.10 * hop + 0.08 * g) * g;
+                torsoY = -hand * 0.24 * plant + 0.14 * g;
+                torsoZ = -hand * 0.12 * plant;
+                headX = -0.08 * g;
+                const snatchShX = -1.05 * plant - 0.42;
+                if (hand > 0) {
+                    rShX = snatchShX * (1 - g) + (-1.02 - 0.24 * g) * g;
+                    rShY = 0.24 * plant * (1 - g) + (0.24 * g) * g;
+                    rShZ = -0.10;
+                    rElX = -0.62 * (1 - g) - 1.36 * g;
+                    rWrX = 0.42 * plant * (1 - g) - 0.28 * g;
+                    lShX = -0.76 * (1 - g) + (-0.96 - 0.22 * g) * g;
+                    lShY = -0.34 * (1 - g) - 0.32 * g;
+                    lShZ = 0.28 * (1 - g) + 0.10 * g;
+                    lElX = -1.08 * (1 - g) - 1.32 * g;
+                    lWrX = -0.14 * g;
                 } else {
-                    const g = Math.min(1, (prog - 0.40) / 0.55);
-                    const hop = Math.sin(g * Math.PI);
-                    bodyDrop = -0.14 * (1 - hop * 0.7);
-                    torsoX = -0.14 * hop + 0.08 * g;
-                    torsoY = 0.16 * g; // squares into shooting alignment!
-                    headX = -0.08 * g;
-                    // Clean two-hand gather into triple-threat / shooting pocket
-                    rShX = -1.05 - 0.28 * g; rShY = 0.26 * g; rShZ = -0.08; rElX = -1.42; rWrX = -0.32 * g;
-                    lShX = -0.98 - 0.26 * g; lShY = -0.36 * g; lShZ = 0.10; lElX = -1.36; lWrX = -0.15 * g;
-                    lHipX = -0.38 * (1 - g * 0.2); lHipZ = 0.10; lKneeX = 0.72;
-                    rHipX = -0.44 * (1 - g * 0.2); rHipZ = -0.10; rKneeX = 0.76;
+                    lShX = snatchShX * (1 - g) + (-1.02 - 0.24 * g) * g;
+                    lShY = -0.24 * plant * (1 - g) - (0.24 * g) * g;
+                    lShZ = 0.10;
+                    lElX = -0.62 * (1 - g) - 1.36 * g;
+                    lWrX = 0.42 * plant * (1 - g) - 0.28 * g;
+                    rShX = -0.76 * (1 - g) + (-0.96 - 0.22 * g) * g;
+                    rShY = 0.34 * (1 - g) + 0.32 * g;
+                    rShZ = -0.28 * (1 - g) - 0.10 * g;
+                    rElX = -1.08 * (1 - g) - 1.32 * g;
+                    rWrX = -0.14 * g;
                 }
+                lHipX = (-0.64 * plant) * (1 - g) + (-0.36 * (1 - g * 0.18)) * g;
+                lHipZ = 0.10 * g;
+                lKneeX = (0.96 * plant + 0.20) * (1 - g) + 0.70 * g;
+                rHipX = (0.32 * plant) * (1 - g) + (-0.40 * (1 - g * 0.18)) * g;
+                rHipZ = -0.10 * g;
+                rKneeX = (0.52 * plant + 0.20) * (1 - g) + 0.74 * g;
             } else if (p.crossoverTimer > 0 && p.hasBall) {
-                // Revamped 4-Move Signature Dribble Bag: Front Cross, Between-The-Legs, Behind-The-Back, In-and-Out Hesi
-                smoothRate = 30;
-                const dur = p.crossoverDuration || 0.28;
+                // Smooth Signature Dribble Bag: Front Cross, Between-The-Legs, Behind-The-Back, Crab Hesi, In-and-Out Hesi
+                smoothRate = 16;
+                const dur = p.crossoverDuration || 0.34;
                 const prog = Math.max(0, Math.min(1, 1 - p.crossoverTimer / dur));
-                const dip = Math.sin(prog * Math.PI);
+                const sProg = prog * prog * (3 - 2 * prog);
+                const dip = Math.sin(sProg * Math.PI);
                 const hand = p.dribbleHand || 1; // destination hand
                 const fromHand = p.crossoverFromHand || -hand;
                 const moveType = p.crossoverType || 'cross';
 
                 if (moveType === 'btl') {
-                    // BETWEEN-THE-LEGS: Explosive wide split lunge & low under-thigh whip
-                    bodyDrop = -0.28 * dip;
-                    torsoX = 0.38 + 0.14 * dip;
-                    torsoY = -hand * 0.34 * dip;
-                    torsoZ = -hand * 0.16 * dip;
-                    headX = -0.10;
+                    // BETWEEN-THE-LEGS: Fluid split lunge & smooth under-thigh transfer
+                    bodyDrop = -0.22 * dip;
+                    torsoX = 0.30 + 0.12 * dip;
+                    torsoY = -hand * 0.30 * dip;
+                    torsoZ = -hand * 0.14 * dip;
+                    headX = -0.08 * dip;
                     if (fromHand > 0) {
-                        // Right-to-Left BTL: Left leg lunges forward, right arm pushes under left thigh, left hand scoops behind
-                        rShX = -0.68 - 0.42 * dip; rShY = 0.56 * dip; rShZ = -0.12; rElX = -0.62; rWrX = 0.55 * dip;
-                        lShX = 0.32 * dip - 0.45; lShY = -0.34 * dip; lShZ = 0.22; lElX = -0.96; lWrX = -0.30 * dip;
-                        lHipX = -0.82 * dip - 0.18; lHipZ = 0.14 * dip; lKneeX = 1.08 * dip + 0.22;
-                        rHipX = 0.58 * dip - 0.10; rHipZ = -0.10 * dip; rKneeX = 0.48 * dip + 0.22;
+                        rShX = -0.66 - 0.36 * dip; rShY = 0.48 * dip; rShZ = -0.12; rElX = -0.64; rWrX = 0.45 * dip;
+                        lShX = 0.26 * dip - 0.46; lShY = -0.30 * dip; lShZ = 0.20; lElX = -0.94; lWrX = -0.24 * dip;
+                        lHipX = -0.70 * dip - 0.16; lHipZ = 0.12 * dip; lKneeX = 0.96 * dip + 0.22;
+                        rHipX = 0.46 * dip - 0.10; rHipZ = -0.10 * dip; rKneeX = 0.44 * dip + 0.22;
                     } else {
-                        // Left-to-Right BTL: Right leg lunges forward
-                        lShX = -0.68 - 0.42 * dip; lShY = -0.56 * dip; lShZ = 0.12; lElX = -0.62; lWrX = 0.55 * dip;
-                        rShX = 0.32 * dip - 0.45; rShY = 0.34 * dip; rShZ = -0.22; rElX = -0.96; rWrX = -0.30 * dip;
-                        rHipX = -0.82 * dip - 0.18; rHipZ = -0.14 * dip; rKneeX = 1.08 * dip + 0.22;
-                        lHipX = 0.58 * dip - 0.10; lHipZ = 0.10 * dip; lKneeX = 0.48 * dip + 0.22;
+                        lShX = -0.66 - 0.36 * dip; lShY = -0.48 * dip; lShZ = 0.12; lElX = -0.64; lWrX = 0.45 * dip;
+                        rShX = 0.26 * dip - 0.46; rShY = 0.30 * dip; rShZ = -0.20; rElX = -0.94; rWrX = -0.24 * dip;
+                        rHipX = -0.70 * dip - 0.16; rHipZ = -0.12 * dip; rKneeX = 0.96 * dip + 0.22;
+                        lHipX = 0.46 * dip - 0.10; lHipZ = 0.10 * dip; lKneeX = 0.44 * dip + 0.22;
                     }
                 } else if (moveType === 'btb') {
-                    // BEHIND-THE-BACK: Sharp hip twist & wrap cleanly behind the lower back
-                    bodyDrop = -0.22 * dip;
-                    torsoX = 0.26 + 0.08 * dip;
-                    torsoY = hand * 0.64 * dip;
-                    torsoZ = hand * 0.16 * dip;
-                    headY = -hand * 0.34 * dip; // eyes stay locked on hoop/defender!
+                    // BEHIND-THE-BACK: Smooth hip turn & wrap behind the lower back
+                    bodyDrop = -0.18 * dip;
+                    torsoX = 0.22 + 0.08 * dip;
+                    torsoY = hand * 0.52 * dip;
+                    torsoZ = hand * 0.14 * dip;
+                    headY = -hand * 0.28 * dip;
                     if (fromHand > 0) {
-                        // Right-to-Left BTB: right arm wraps behind back, left hand catches & explodes forward
-                        rShX = 0.92 * dip - 0.20; rShY = -0.32 * dip; rShZ = -0.18; rElX = -0.85 * dip - 0.35; rWrX = 0.55 * dip;
-                        lShX = 0.58 * dip - 0.42; lShY = 0.26 * dip; lShZ = 0.22; lElX = -1.02; lWrX = -0.26 * dip;
+                        rShX = 0.78 * dip - 0.20; rShY = -0.28 * dip; rShZ = -0.16; rElX = -0.76 * dip - 0.35; rWrX = 0.46 * dip;
+                        lShX = 0.48 * dip - 0.42; lShY = 0.24 * dip; lShZ = 0.20; lElX = -0.98; lWrX = -0.22 * dip;
                     } else {
-                        lShX = 0.92 * dip - 0.20; lShY = 0.32 * dip; lShZ = 0.18; lElX = -0.85 * dip - 0.35; lWrX = 0.55 * dip;
-                        rShX = 0.58 * dip - 0.42; rShY = -0.26 * dip; rShZ = -0.22; rElX = -1.02; rWrX = -0.26 * dip;
+                        lShX = 0.78 * dip - 0.20; lShY = 0.28 * dip; lShZ = 0.16; lElX = -0.76 * dip - 0.35; lWrX = 0.46 * dip;
+                        rShX = 0.48 * dip - 0.42; rShY = -0.24 * dip; rShZ = -0.20; rElX = -0.98; rWrX = -0.22 * dip;
                     }
-                    lHipX = -0.42 - 0.26 * hand * dip; lHipZ = 0.12 * dip; lKneeX = 0.88;
-                    rHipX = -0.42 + 0.26 * hand * dip; rHipZ = -0.12 * dip; rKneeX = 0.88;
-                } else if (moveType === 'hesi') {
-                    // IN-AND-OUT HESITATION: Hang-dribble shot-fake rise -> explosive hard drop burst!
-                    const rise = Math.sin(Math.min(1, prog / 0.55) * Math.PI);
-                    const burst = Math.max(0, (prog - 0.52) / 0.48);
-                    bodyDrop = -0.02 * rise - 0.24 * burst;
-                    torsoX = 0.04 * rise + 0.38 * burst;
-                    torsoY = hand * (0.28 * rise - 0.18 * burst);
-                    torsoZ = hand * (0.14 * rise - 0.16 * burst);
-                    headX = -0.18 * rise; // subtle eyes-up rim fake!
-                    const ballShX = -1.28 * rise - 0.82 * burst;
-                    const ballElX = -1.18 * rise - 0.55 * burst;
-                    const fakeShX = -1.22 * rise - 0.65 * burst;
+                    lHipX = -0.38 - 0.22 * hand * dip; lHipZ = 0.10 * dip; lKneeX = 0.82;
+                    rHipX = -0.38 + 0.22 * hand * dip; rHipZ = -0.10 * dip; rKneeX = 0.82;
+                } else if (moveType === 'crab_hesi') {
+                    // CRAB DRIBBLE HESI: Buoyant floating lateral glide & high wide pocket hang -> silky pound drop
+                    const hang = Math.sin(Math.min(1, prog / 0.68) * Math.PI);
+                    const snap = Math.sin(Math.max(0, (prog - 0.54) / 0.46) * Math.PI);
+                    // Subtle upward float lift during the hang phase, then smooth dip into the pound
+                    bodyDrop = -0.06 + 0.11 * hang - 0.17 * snap;
+                    torsoX = 0.14 - 0.04 * hang + 0.22 * snap;
+                    torsoY = -hand * 0.38 * hang + hand * 0.10 * snap;
+                    torsoZ = hand * 0.20 * hang - hand * 0.08 * snap;
+                    headX = -0.14 * hang;
+                    headY = hand * 0.24 * hang;
                     if (hand > 0) {
-                        rShX = ballShX; rShY = -0.22 * rise + 0.12 * burst; rShZ = -0.34 * rise - 0.14; rElX = ballElX; rWrX = -0.40 * rise + 0.56 * burst;
-                        lShX = fakeShX; lShY = -0.48 * rise; lShZ = 0.22; lElX = -1.32;
+                        rShX = -0.56 - 0.58 * hang - 0.30 * snap;
+                        rShY = -0.32 * hang + 0.12 * snap;
+                        rShZ = -0.16 - 0.60 * hang - 0.08 * snap;
+                        rElX = -0.78 - 0.26 * hang - 0.10 * snap;
+                        rWrX = -0.36 * hang + 0.46 * snap;
+                        lShX = -0.44 - 0.24 * hang - 0.12 * snap;
+                        lShY = -0.44 * hang;
+                        lShZ = 0.18 + 0.30 * hang;
+                        lElX = -0.88 - 0.16 * hang;
                     } else {
-                        lShX = ballShX; lShY = 0.22 * rise - 0.12 * burst; lShZ = 0.34 * rise + 0.14; lElX = ballElX; lWrX = -0.40 * rise + 0.56 * burst;
-                        rShX = fakeShX; rShY = 0.48 * rise; rShZ = -0.22; rElX = -1.32;
+                        lShX = -0.56 - 0.58 * hang - 0.30 * snap;
+                        lShY = 0.32 * hang - 0.12 * snap;
+                        lShZ = 0.16 + 0.60 * hang + 0.08 * snap;
+                        lElX = -0.78 - 0.26 * hang - 0.10 * snap;
+                        lWrX = -0.36 * hang + 0.46 * snap;
+                        rShX = -0.44 - 0.24 * hang - 0.12 * snap;
+                        rShY = 0.44 * hang;
+                        rShZ = -0.18 - 0.30 * hang;
+                        rElX = -0.88 - 0.16 * hang;
                     }
-                    lHipX = -0.16 * rise - 0.54 * burst; lKneeX = 0.28 * rise + 0.94 * burst;
-                    rHipX = -0.18 * rise - 0.28 * burst; rKneeX = 0.26 * rise + 0.72 * burst;
+                    lHipX = -0.20 - 0.08 * hang - 0.24 * snap;
+                    lHipZ = 0.08 + 0.24 * hang + 0.06 * snap;
+                    lKneeX = 0.44 + 0.14 * hang + 0.36 * snap;
+                    rHipX = -0.20 - 0.08 * hang - 0.16 * snap;
+                    rHipZ = -0.08 - 0.24 * hang - 0.06 * snap;
+                    rKneeX = 0.44 + 0.14 * hang + 0.28 * snap;
+                } else if (moveType === 'hesi') {
+                    // IN-AND-OUT HESITATION: Smooth hang-dribble rise -> fluid drop push
+                    const rise = Math.sin(Math.min(1, prog / 0.60) * Math.PI);
+                    const burst = Math.sin(Math.max(0, (prog - 0.46) / 0.54) * Math.PI);
+                    bodyDrop = -0.08 - 0.02 * rise - 0.16 * burst;
+                    torsoX = 0.14 - 0.08 * rise + 0.22 * burst;
+                    torsoY = hand * (0.24 * rise - 0.14 * burst);
+                    torsoZ = hand * (0.12 * rise - 0.12 * burst);
+                    headX = -0.14 * rise;
+                    const ballShX = -0.58 - 0.62 * rise - 0.28 * burst;
+                    const ballElX = -0.84 - 0.30 * rise;
+                    const fakeShX = -0.52 - 0.60 * rise - 0.18 * burst;
+                    if (hand > 0) {
+                        rShX = ballShX; rShY = -0.20 * rise + 0.10 * burst; rShZ = -0.14 - 0.24 * rise; rElX = ballElX; rWrX = -0.32 * rise + 0.44 * burst;
+                        lShX = fakeShX; lShY = -0.40 * rise; lShZ = 0.20; lElX = -1.20;
+                    } else {
+                        lShX = ballShX; lShY = 0.20 * rise - 0.10 * burst; lShZ = 0.14 + 0.24 * rise; lElX = ballElX; lWrX = -0.32 * rise + 0.44 * burst;
+                        rShX = fakeShX; rShY = 0.40 * rise; rShZ = -0.20; rElX = -1.20;
+                    }
+                    lHipX = -0.22 - 0.28 * burst; lKneeX = 0.42 + 0.44 * burst;
+                    rHipX = -0.22 - 0.16 * burst; rKneeX = 0.42 + 0.30 * burst;
                 } else {
-                    // KILLER FRONT CROSSOVER: Deep shoulder fake + ankle-height V-whip across body
-                    bodyDrop = -0.24 * dip;
-                    torsoX = 0.32 + 0.14 * dip;
-                    torsoY = -hand * 0.40 * dip;
-                    torsoZ = -hand * 0.24 * dip;
-                    headY = hand * 0.18 * dip;
-                    const pushShX = -0.92 - 0.48 * dip;
+                    // FRONT CROSSOVER: Smooth shoulder sway + low rhythmic cross
+                    bodyDrop = -0.18 * dip;
+                    torsoX = 0.24 + 0.12 * dip;
+                    torsoY = -hand * 0.34 * dip;
+                    torsoZ = -hand * 0.20 * dip;
+                    headY = hand * 0.15 * dip;
+                    const pushShX = -0.82 - 0.38 * dip;
                     if (fromHand > 0) {
-                        rShX = pushShX; rShY = 0.58 * dip; rShZ = -0.12; rElX = -0.78; rWrX = 0.62 * dip;
-                        lShX = -0.84 - 0.32 * dip; lShY = -0.36 * dip; lShZ = 0.24; lElX = -0.96; lWrX = -0.28 * dip;
+                        rShX = pushShX; rShY = 0.48 * dip; rShZ = -0.12; rElX = -0.78; rWrX = 0.50 * dip;
+                        lShX = -0.78 - 0.26 * dip; lShY = -0.30 * dip; lShZ = 0.22; lElX = -0.94; lWrX = -0.24 * dip;
                     } else {
-                        lShX = pushShX; lShY = -0.58 * dip; lShZ = 0.12; lElX = -0.78; lWrX = 0.62 * dip;
-                        rShX = -0.84 - 0.32 * dip; rShY = 0.36 * dip; rShZ = -0.24; rElX = -0.96; rWrX = -0.28 * dip;
+                        lShX = pushShX; lShY = -0.48 * dip; lShZ = 0.12; lElX = -0.78; lWrX = 0.50 * dip;
+                        rShX = -0.78 - 0.26 * dip; rShY = 0.30 * dip; rShZ = -0.22; rElX = -0.94; rWrX = -0.24 * dip;
                     }
-                    lHipX = -0.48 - 0.28 * hand * dip; lHipZ = 0.14 * dip; lKneeX = 0.94;
-                    rHipX = -0.48 + 0.28 * hand * dip; rHipZ = -0.14 * dip; rKneeX = 0.94;
+                    lHipX = -0.40 - 0.22 * hand * dip; lHipZ = 0.12 * dip; lKneeX = 0.84;
+                    rHipX = -0.40 + 0.22 * hand * dip; rHipZ = -0.12 * dip; rKneeX = 0.84;
                 }
             } else if (p.hasBall) {
                 // Revamped Live Dribble (Athletic Rhythm Bounce / Drive / Sprint Push with Wrist Slap)
@@ -7626,9 +7675,9 @@
         }
 
         // ==========================================
-        // DRIBBLE MOVES (H CROSSOVER) & STEALING (R)
+        // DRIBBLE MOVES (Z LEFT / C RIGHT CROSS & CRAB HESI) & STEALING (R)
         // ==========================================
-        function triggerCrossover() {
+        function triggerCrossover(targetHand = null) {
             if (state.isPaused || state.deadBallTimer > 0 || !state.hasBall || ballState.active || shotState.isCharging || state.stunTimer > 0 || state.fallenTimer > 0) return;
             if (state.crossoverCooldown > 0) return;
 
@@ -7641,33 +7690,42 @@
             const rightX = -toHoopZ / len;
             const rightZ = toHoopX / len;
 
-            const bagCycle = ['cross', 'btl', 'btb', 'hesi'];
+            const curHand = state.dribbleHand || 1; // 1 = right, -1 = left
+            const desiredHand = (targetHand === 1 || targetHand === -1) ? targetHand : -curHand;
+            const sameHand = desiredHand === curHand;
+
+            const crossBag = ['cross', 'btl', 'btb'];
             let moveType;
-            if (keys.s && !keys.w) {
+            if (sameHand) {
+                // Pressing C with ball in Right hand or Z with ball in Left hand -> Crab Dribble Hesi!
+                moveType = 'crab_hesi';
+            } else if (keys.s && !keys.w) {
                 moveType = 'btb';
-            } else if (keys.shift && !keys.s) {
-                moveType = 'hesi';
             } else if (keys.w && (keys.a || keys.d)) {
                 moveType = 'btl';
             } else {
-                moveType = bagCycle[state.dribbleMoveIdx % bagCycle.length];
+                moveType = crossBag[state.dribbleMoveIdx % crossBag.length];
+                state.dribbleMoveIdx = (state.dribbleMoveIdx + 1) % crossBag.length;
             }
-            state.dribbleMoveIdx = (state.dribbleMoveIdx + 1) % bagCycle.length;
 
-            state.crossoverFromHand = state.dribbleHand;
+            state.crossoverFromHand = curHand;
             state.crossoverType = moveType;
-            if (moveType !== 'hesi') {
-                state.dribbleHand *= -1;
-            }
+            state.dribbleHand = desiredHand;
 
-            const moveDur = moveType === 'hesi' ? 0.34 : (moveType === 'btb' ? 0.29 : (moveType === 'btl' ? 0.28 : 0.25));
+            const moveDur = moveType === 'crab_hesi'
+                ? 0.50
+                : (moveType === 'hesi' ? 0.42 : (moveType === 'btb' ? 0.38 : (moveType === 'btl' ? 0.36 : 0.34)));
             state.crossoverDuration = moveDur;
             state.crossoverTimer = moveDur;
-            state.crossoverCooldown = Math.max(0.28, mods.crossoverCooldown);
+            state.crossoverCooldown = Math.max(0.32, mods.crossoverCooldown);
 
             let burstX = rightX * state.dribbleHand;
             let burstZ = rightZ * state.dribbleHand;
-            if (moveType === 'btl') {
+            if (moveType === 'crab_hesi') {
+                // Wide lateral crab-glide toward the ball hand with subtle forward angle to seal the defender
+                burstX = rightX * state.dribbleHand * 0.90 + fwdX * 0.43;
+                burstZ = rightZ * state.dribbleHand * 0.90 + fwdZ * 0.43;
+            } else if (moveType === 'btl') {
                 burstX = rightX * state.dribbleHand * 0.84 + fwdX * 0.54;
                 burstZ = rightZ * state.dribbleHand * 0.84 + fwdZ * 0.54;
             } else if (moveType === 'btb') {
@@ -7806,7 +7864,7 @@
             state.crossoverTimer = 0;
             state.stepbackFromHand = state.dribbleHand;
             state.dribbleHand *= -1;
-            state.stepbackDuration = 0.36;
+            state.stepbackDuration = 0.42;
             state.stepbackTimer = state.stepbackDuration;
             state.stepbackCooldown = Math.max(0.56, mods.crossoverCooldown * 1.45);
             state.stepbackRecentTimer = 0.85;
@@ -7935,10 +7993,11 @@
                     return;
                 }
 
-                if (Math.random() < mods.stealChance) {
+                const oppResist = [1.0, 0.78, 0.60, 0.45, 0.32][victim.remoteOnAStringTier || 0] || 1.0;
+                if (Math.random() < mods.stealChance * oppResist) {
                     playSound('steal');
                     recordPlayerStat('steals', 1);
-                    if (mods.gloveTier > 0) triggerBadgePopup('glove', mods.gloveTier);
+                    if (mods.thiefTier > 0) triggerBadgePopup('thief', mods.thiefTier);
                     mode2v2.ballCarrier = 'air';
                     if (victimKey === 'opp1') {
                         aiOffense.hasBall = false;
@@ -7976,6 +8035,9 @@
                     }
                 } else {
                     playSound('reach');
+                    if (isMode2v2Networked() && (victim.remoteOnAStringTier || 0) > 0) {
+                        send2v2GameEvent({ type: 'steal_resisted2v2', victimSlot: localRoleToSlot(victimKey) });
+                    }
                 }
                 return;
             }
@@ -7995,7 +8057,7 @@
                 if (Math.random() < mods.stealChance) {
                     playSound('steal');
                     recordPlayerStat('steals', 1);
-                    if (mods.gloveTier > 0) triggerBadgePopup('glove', mods.gloveTier);
+                    if (mods.thiefTier > 0) triggerBadgePopup('thief', mods.thiefTier);
                     aiOffense.hasBall = false;
                     aiOffense.action = 'stunned';
                     aiOffense.stunTimer = 1.3;
@@ -8033,10 +8095,11 @@
                 return;
             }
 
-            if (Math.random() < mods.stealChance) {
+            const oppResist = [1.0, 0.78, 0.60, 0.45, 0.32][mpState.oppOnAStringTier || 0] || 1.0;
+            if (Math.random() < mods.stealChance * oppResist) {
                 playSound('steal');
                 recordPlayerStat('steals', 1);
-                if (mods.gloveTier > 0) triggerBadgePopup('glove', mods.gloveTier);
+                if (mods.thiefTier > 0) triggerBadgePopup('thief', mods.thiefTier);
                 mpState.oppHasBall = false;
                 mpState.oppStunTimer = 1.25;
                 mpState.ballOwner = 'air';
@@ -8067,6 +8130,9 @@
                 sendMpMessage({ type: 'steal', bx, by, bz, vx, vy, vz }, true);
             } else {
                 playSound('reach');
+                if ((mpState.oppOnAStringTier || 0) > 0) {
+                    sendMpMessage({ type: 'steal_resisted' }, false);
+                }
             }
         }
 
@@ -8982,7 +9048,8 @@
                         actor.stealAnimTimer = 0.28;
                         const mods = getActiveBuildModifiers();
                         const handleResist = Math.max(0.52, 1.0 - (mods.ballHandle - 70) * 0.008 - mods.handlesForDaysTier * 0.05);
-                        if (Math.random() < Math.min(0.55, diff.stealChance * bSteal * handleResist)) {
+                        const finalStealOdds = Math.min(0.55, diff.stealChance * bSteal * handleResist) * (mods.stealResistMult || 1.0);
+                        if (Math.random() < finalStealOdds) {
                             state.hasBall = false;
                             shotState.isCharging = false;
                             state.stunTimer = isPracticeOffense ? 0.72 : 1.05;
@@ -9003,6 +9070,8 @@
                             if (mode2v2.active) mode2v2.ballCarrier = 'air';
                             playSound('steal');
                             updateActionButtonsUI();
+                        } else if (mods.onAStringTier > 0) {
+                            triggerBadgePopup('onAString', mods.onAStringTier);
                         }
                     }
                 }
@@ -9888,13 +9957,27 @@
                         state.pos.z += state.fadeDir.z * fadeSpeed * dt;
                     } else if (state.stepbackTimer > 0) {
                         state.stepbackTimer = Math.max(0, state.stepbackTimer - dt);
-                        const prog = 1 - state.stepbackTimer / (state.stepbackDuration || 0.34);
-                        const stepSpeed = Math.pow(Math.max(0, 1 - prog), 0.62) * (9.4 + buildMods.crossoverBurstBonus * 0.9);
+                        const prog = Math.max(0, Math.min(1, 1 - state.stepbackTimer / (state.stepbackDuration || 0.42)));
+                        // Smooth ease-in-out hop curve (zero harsh start/stop jerk)
+                        const stepCurve = Math.sin(Math.pow(prog, 0.72) * Math.PI);
+                        const stepSpeed = stepCurve * (4.8 + buildMods.crossoverBurstBonus * 0.42);
                         state.pos.x += state.stepbackDir.x * stepSpeed * dt;
                         state.pos.z += state.stepbackDir.z * stepSpeed * dt;
-                        state.stepbackHopY = Math.sin(prog * Math.PI) * 0.24;
+                        state.stepbackHopY = Math.sin(prog * Math.PI) * 0.20;
                     } else if (state.crossoverTimer > 0) {
-                        const burstSpeed = 7.8 + buildMods.crossoverBurstBonus;
+                        const dur = state.crossoverDuration || 0.34;
+                        const cProg = Math.max(0, Math.min(1, 1 - state.crossoverTimer / dur));
+                        let burstSpeed;
+                        if (state.crossoverType === 'crab_hesi') {
+                            // Longer floating lateral glide -> soft hesitation hover -> smooth pound push
+                            const glideBell = Math.sin(Math.min(1, cProg / 0.66) * Math.PI);
+                            const popBell = Math.sin(Math.max(0, (cProg - 0.58) / 0.42) * Math.PI);
+                            burstSpeed = (4.55 + buildMods.crossoverBurstBonus * 0.50) * (glideBell * 1.0 + popBell * 0.62);
+                        } else {
+                            // Fluid bell-curve lateral burst (smooth acceleration in and smooth plant out)
+                            const easeBell = Math.pow(Math.sin(cProg * Math.PI), 0.85);
+                            burstSpeed = (3.8 + buildMods.crossoverBurstBonus * 0.45) * easeBell;
+                        }
                         state.pos.x += state.crossoverDir.x * burstSpeed * dt;
                         state.pos.z += state.crossoverDir.z * burstSpeed * dt;
                     } else if (isMovingInput) {
@@ -10303,14 +10386,15 @@
                     }
                     ballMesh.rotation.x -= dtStep * 7.5;
                 } else if (crossoverTimer > 0) {
-                    const dur = crossoverDuration || 0.28;
+                    const dur = crossoverDuration || 0.34;
                     const prog = Math.max(0, Math.min(1, 1 - crossoverTimer / dur));
-                    const dip = Math.sin(prog * Math.PI);
-                    const handLerp = crossoverFromHand + (hand - crossoverFromHand) * prog;
-                    const vBounce = Math.pow(Math.abs(prog - 0.5) * 2, 1.2);
+                    const sProg = prog * prog * (3 - 2 * prog);
+                    const dip = Math.sin(sProg * Math.PI);
+                    const handLerp = crossoverFromHand + (hand - crossoverFromHand) * sProg;
+                    const vBounce = 1 - Math.sin(sProg * Math.PI) * 0.96;
 
                     if (crossoverType === 'btb') {
-                        // Behind-The-Back: sweeps cleanly behind the player's lower back & hips
+                        // Behind-The-Back: sweeps smoothly behind the player's lower back & hips
                         const backOff = (-0.34 * dip + 0.16 * (1 - dip)) * xzScale;
                         const latOff = (0.42 * handLerp) * xzScale;
                         ballMesh.position.set(
@@ -10318,10 +10402,10 @@
                             BALL_RADIUS + vBounce * (0.64 * yScale),
                             rootPos.z + rightZ * latOff + fwdZ * backOff
                         );
-                        if (Math.abs(prog - 0.5) < 0.14) ballMesh.scale.set(1.13, 0.83, 1.13);
-                        ballMesh.rotation.z -= hand * dtStep * 16;
+                        if (Math.abs(sProg - 0.5) < 0.12) ballMesh.scale.set(1.11, 0.86, 1.11);
+                        ballMesh.rotation.z -= hand * dtStep * 13;
                     } else if (crossoverType === 'btl') {
-                        // Between-The-Legs: whips low directly underneath the front thigh
+                        // Between-The-Legs: flows smoothly underneath the front thigh
                         const fwdOff = (0.14 + 0.20 * (1 - dip)) * xzScale;
                         const latOff = (0.40 * handLerp) * xzScale;
                         ballMesh.position.set(
@@ -10329,46 +10413,77 @@
                             BALL_RADIUS + vBounce * (0.48 * yScale),
                             rootPos.z + rightZ * latOff + fwdZ * fwdOff
                         );
-                        if (Math.abs(prog - 0.5) < 0.14) ballMesh.scale.set(1.13, 0.82, 1.13);
-                        ballMesh.rotation.z += hand * dtStep * 18;
-                    } else if (crossoverType === 'hesi') {
-                        // In-and-Out Hesitation: floats high in the palm on the rim fake, then pounds hard onto the floor!
+                        if (Math.abs(sProg - 0.5) < 0.12) ballMesh.scale.set(1.11, 0.85, 1.11);
+                        ballMesh.rotation.z += hand * dtStep * 14;
+                    } else if (crossoverType === 'crab_hesi') {
+                        // Crab Dribble Hesi: longer, higher floating wide pocket hang synced to hand, then fluid pound bounce
                         mesh.updateMatrixWorld(true);
                         const activeHandObj = hand > 0 ? mesh.userData.rightHand : mesh.userData.leftHand;
                         activeHandObj.getWorldPosition(_handPosA);
-                        if (prog < 0.58) {
-                            const hang = Math.sin((prog / 0.58) * Math.PI);
-                            const latOff = (0.38 + 0.10 * hang) * hand * xzScale;
-                            const fwdOff = (0.30 + 0.08 * hang) * xzScale;
-                            const targetX = rootPos.x + rightX * latOff + fwdX * fwdOff;
-                            const targetZ = rootPos.z + rightZ * latOff + fwdZ * fwdOff;
-                            ballMesh.position.set(
-                                targetX * 0.35 + _handPosA.x * 0.65,
-                                Math.max(BALL_RADIUS + 0.25, _handPosA.y - 0.06),
-                                targetZ * 0.35 + _handPosA.z * 0.65
-                            );
-                        } else {
-                            const p2 = (prog - 0.58) / 0.42;
-                            const bounce = Math.abs(p2 - 0.55) / 0.55;
-                            const latOff = 0.38 * hand * xzScale;
-                            const fwdOff = 0.46 * xzScale;
-                            ballMesh.position.set(
-                                rootPos.x + rightX * latOff + fwdX * fwdOff,
-                                BALL_RADIUS + bounce * (0.64 * yScale),
-                                rootPos.z + rightZ * latOff + fwdZ * fwdOff
-                            );
-                            if (Math.abs(p2 - 0.55) < 0.15) ballMesh.scale.set(1.13, 0.83, 1.13);
-                        }
-                        ballMesh.rotation.x += dtStep * 10;
-                    } else {
-                        // Killer Front Crossover: fast low ankle-height V-bounce
+                        const hang = Math.sin(Math.min(1, prog / 0.68) * Math.PI);
+                        const bounceBlendRaw = Math.max(0, Math.min(1, (prog - 0.56) / 0.14));
+                        const bounceBlend = bounceBlendRaw * bounceBlendRaw * (3 - 2 * bounceBlendRaw);
+
+                        const hLat = (0.48 + 0.26 * hang) * hand * xzScale;
+                        const hFwd = (0.28 + 0.08 * hang) * xzScale;
+                        const hangX = (rootPos.x + rightX * hLat + fwdX * hFwd) * 0.46 + _handPosA.x * 0.54;
+                        const hangY = Math.max(BALL_RADIUS + 0.34, _handPosA.y - 0.02 + 0.11 * hang);
+                        const hangZ = (rootPos.z + rightZ * hLat + fwdZ * hFwd) * 0.46 + _handPosA.z * 0.54;
+
+                        const p2 = Math.max(0, Math.min(1, (prog - 0.58) / 0.42));
+                        const p2s = p2 * p2 * (3 - 2 * p2);
+                        const bounceArc = 1 - Math.sin(p2s * Math.PI) * 0.96;
+                        const bLat = 0.44 * hand * xzScale;
+                        const bFwd = 0.40 * xzScale;
+                        const bX = rootPos.x + rightX * bLat + fwdX * bFwd;
+                        const bY = BALL_RADIUS + bounceArc * (0.64 * yScale);
+                        const bZ = rootPos.z + rightZ * bLat + fwdZ * bFwd;
+
                         ballMesh.position.set(
-                            rootPos.x + rightX * (0.40 * handLerp * xzScale) + fwdX * (0.44 * xzScale),
-                            BALL_RADIUS + vBounce * (0.58 * yScale),
-                            rootPos.z + rightZ * (0.40 * handLerp * xzScale) + fwdZ * (0.44 * xzScale)
+                            hangX + (bX - hangX) * bounceBlend,
+                            hangY + (bY - hangY) * bounceBlend,
+                            hangZ + (bZ - hangZ) * bounceBlend
                         );
-                        if (Math.abs(prog - 0.5) < 0.14) ballMesh.scale.set(1.14, 0.82, 1.14);
-                        ballMesh.rotation.z += hand * dtStep * 16;
+                        if (p2 > 0.38 && p2 < 0.62) ballMesh.scale.set(1.11, 0.86, 1.11);
+                        ballMesh.rotation.z -= hand * dtStep * 10;
+                    } else if (crossoverType === 'hesi') {
+                        // In-and-Out Hesitation: floats smoothly in the palm, then glides into a clean bounce
+                        mesh.updateMatrixWorld(true);
+                        const activeHandObj = hand > 0 ? mesh.userData.rightHand : mesh.userData.leftHand;
+                        activeHandObj.getWorldPosition(_handPosA);
+                        const hang = Math.sin(Math.min(1, prog / 0.58) * Math.PI);
+                        const bounceBlendRaw = Math.max(0, Math.min(1, (prog - 0.50) / 0.14));
+                        const bounceBlend = bounceBlendRaw * bounceBlendRaw * (3 - 2 * bounceBlendRaw);
+
+                        const hLat = (0.38 + 0.10 * hang) * hand * xzScale;
+                        const hFwd = (0.30 + 0.08 * hang) * xzScale;
+                        const hangX = (rootPos.x + rightX * hLat + fwdX * hFwd) * 0.35 + _handPosA.x * 0.65;
+                        const hangY = Math.max(BALL_RADIUS + 0.25, _handPosA.y - 0.06);
+                        const hangZ = (rootPos.z + rightZ * hLat + fwdZ * hFwd) * 0.35 + _handPosA.z * 0.65;
+
+                        const p2 = Math.max(0, Math.min(1, (prog - 0.52) / 0.48));
+                        const p2s = p2 * p2 * (3 - 2 * p2);
+                        const bounceArc = 1 - Math.sin(p2s * Math.PI) * 0.96;
+                        const bX = rootPos.x + rightX * (0.38 * hand * xzScale) + fwdX * (0.44 * xzScale);
+                        const bY = BALL_RADIUS + bounceArc * (0.64 * yScale);
+                        const bZ = rootPos.z + rightZ * (0.38 * hand * xzScale) + fwdZ * (0.44 * xzScale);
+
+                        ballMesh.position.set(
+                            hangX + (bX - hangX) * bounceBlend,
+                            hangY + (bY - hangY) * bounceBlend,
+                            hangZ + (bZ - hangZ) * bounceBlend
+                        );
+                        if (p2 > 0.38 && p2 < 0.62) ballMesh.scale.set(1.11, 0.86, 1.11);
+                        ballMesh.rotation.x += dtStep * 9;
+                    } else {
+                        // Front Crossover: smooth rhythmic low arc across the body
+                        ballMesh.position.set(
+                            rootPos.x + rightX * (0.40 * handLerp * xzScale) + fwdX * (0.42 * xzScale),
+                            BALL_RADIUS + vBounce * (0.58 * yScale),
+                            rootPos.z + rightZ * (0.40 * handLerp * xzScale) + fwdZ * (0.42 * xzScale)
+                        );
+                        if (Math.abs(sProg - 0.5) < 0.12) ballMesh.scale.set(1.11, 0.86, 1.11);
+                        ballMesh.rotation.z += hand * dtStep * 13;
                     }
                 } else {
                     const cycle = ((phase / Math.PI) % 1 + 1) % 1;
@@ -11232,7 +11347,8 @@
                     hasReachedPeak: shotState.isCharging ? !!shotState.hasReachedPeak : false,
                     hand: state.dribbleHand,
                     sprinting: state.isSprinting,
-                    shotType: state.lastShotType
+                    shotType: state.lastShotType,
+                    onAStringTier: getActiveBuildModifiers().onAStringTier || 0
                 });
                 if (mode2v2.isHost) {
                     const aiSlots = {};
@@ -11547,9 +11663,17 @@
             if (k === 's' || k === 'arrowdown') setKey('s', true);
             if (k === 'd' || k === 'arrowright') setKey('d', true);
             if (k === 'shift') setKey('shift', true);
+            if (k === 'z') {
+                setKey('z', true);
+                if (!e.repeat) triggerCrossover(-1);
+            }
             if (k === 'x') {
                 setKey('x', true);
                 if (!e.repeat) triggerStepback();
+            }
+            if (k === 'c') {
+                setKey('c', true);
+                if (!e.repeat) triggerCrossover(1);
             }
 
             if (k === 'h' && !e.repeat) triggerCrossover();
@@ -11569,7 +11693,9 @@
             if (k === 's' || k === 'arrowdown') setKey('s', false);
             if (k === 'd' || k === 'arrowright') setKey('d', false);
             if (k === 'shift') setKey('shift', false);
+            if (k === 'z') setKey('z', false);
             if (k === 'x') setKey('x', false);
+            if (k === 'c') setKey('c', false);
 
             if (k === 'e' || e.code === 'Space') {
                 releaseShot();
@@ -12195,13 +12321,15 @@
             setMpPossession(mpState.isHost, true);
             if (playerProfile) {
                 const activeB = typeof getActiveBuild === 'function' ? getActiveBuild() : null;
+                const myMods = getActiveBuildModifiers();
                 sendMpMessage({
                     type: 'profile',
                     username: playerProfile.username,
                     playerId: playerProfile.playerId,
                     heightIn: activeB ? activeB.heightIn : 75,
                     jerseyColor: activeB ? activeB.jerseyColor : '#2563eb',
-                    shortsColor: activeB ? activeB.shortsColor : '#1e3a8a'
+                    shortsColor: activeB ? activeB.shortsColor : '#1e3a8a',
+                    onAStringTier: myMods.onAStringTier || 0
                 }, true);
             }
             spawnFloatingText(mpState.isHost ? '1v1 LIVE • YOUR BALL!' : '1v1 LIVE • PLAY DEFENSE!', '#4ade80', 1.15, 0.5, 0.32);
@@ -12250,6 +12378,7 @@
                     if (msg.shortsColor && defenderMesh.userData && defenderMesh.userData.shorts) {
                         defenderMesh.userData.shorts.material.color.set(msg.shortsColor);
                     }
+                    mpState.oppOnAStringTier = Math.max(0, Math.min(4, Number(msg.onAStringTier) || 0));
                     return;
                 }
 
@@ -12356,6 +12485,9 @@
                     ballState.vel.set(msg.vx, msg.vy, msg.vz);
                     playSound('steal');
                     spawnFloatingText('BALL STOLEN FROM YOU! 😵', '#f87171', 1.1, 0.5, 0.36);
+                } else if (msg.type === 'steal_resisted') {
+                    const oasTier = getActiveBuildModifiers().onAStringTier || 0;
+                    if (oasTier > 0) triggerBadgePopup('onAString', oasTier);
                 } else if (msg.type === 'claim_rebound' && mpState.isHost) {
                     if (ballState.active && !ballState.scored) {
                         mpState.possSeq += 1;
@@ -13053,7 +13185,8 @@
                 badges: [
                     { id: 'ankleBreaker', name: 'Ankle Breaker', desc: 'Higher ankle-breaker odds on crossovers & directional cuts.', req: { attr: 'ballHandle', label: 'Ball Handle', tiers: [72, 81, 89, 95] } },
                     { id: 'quickFirstStep', name: 'Quick First Step', desc: 'Faster crossover burst speed & sharper offensive acceleration.', req: { attr: 'speed', label: 'Speed', tiers: [72, 81, 88, 94] } },
-                    { id: 'handlesForDays', name: 'Handles for Days', desc: 'Shorter crossover cooldown & longer dribble combo window.', req: { attr: 'ballHandle', label: 'Ball Handle', tiers: [68, 78, 86, 93] } }
+                    { id: 'handlesForDays', name: 'Handles for Days', desc: 'Shorter crossover cooldown & longer dribble combo window.', req: { attr: 'ballHandle', label: 'Ball Handle', tiers: [68, 78, 86, 93] } },
+                    { id: 'onAString', name: 'On A String', desc: 'Protects your dribble and makes it much harder for defenders to steal the ball from you.', req: { attr: 'ballHandle', label: 'Ball Handle', tiers: [66, 76, 85, 92] } }
                 ]
             },
             {
@@ -13061,7 +13194,7 @@
                 label: 'DEFENSE',
                 attrs: ['perimeterDef', 'interiorDef', 'steal'],
                 badges: [
-                    { id: 'glove', name: 'Glove', desc: 'Higher steal success odds & extra steal reach on R.', req: { attr: 'steal', label: 'Steal', tiers: [72, 81, 89, 95] } },
+                    { id: 'thief', name: 'Thief', desc: 'Higher steal success odds & extra steal reach on R.', req: { attr: 'steal', label: 'Steal', tiers: [72, 81, 89, 95] } },
                     { id: 'clamps', name: 'Clamps', desc: 'Stronger perimeter contest % & quicker defensive lateral speed.', req: { attr: 'perimeterDef', label: 'Perimeter Def', tiers: [72, 81, 89, 95] } },
                     { id: 'anchor', name: 'Anchor', desc: 'Stronger paint & rim contest % against dunks and layups inside.', req: { attr: 'interiorDef', label: 'Interior Def', tiers: [72, 81, 89, 95] } },
                     { id: 'pogoStick', name: 'Pogo Stick', desc: 'Higher defensive contest jump vertical on E / Space.', req: { attr: 'interiorDef', altAttr: 'perimeterDef', label: 'Int / Perim Def', tiers: [66, 76, 85, 92] } },
@@ -13307,6 +13440,13 @@
             if (!build) return;
             if (!build.badges || typeof build.badges !== 'object') {
                 build.badges = createEmptyBadges();
+            }
+            if (Object.prototype.hasOwnProperty.call(build.badges, 'glove')) {
+                const legacyGlove = Number(build.badges.glove) || 0;
+                if (legacyGlove > 0) {
+                    build.badges.thief = Math.max(Number(build.badges.thief) || 0, legacyGlove);
+                }
+                delete build.badges.glove;
             }
             BADGE_CATEGORIES.forEach((cat) => {
                 cat.badges.forEach((badge) => {
@@ -13607,7 +13747,8 @@
             const ankleBreakerTier = tier('ankleBreaker');
             const quickFirstStepTier = tier('quickFirstStep');
             const handlesForDaysTier = tier('handlesForDays');
-            const gloveTier = tier('glove');
+            const onAStringTier = tier('onAString');
+            const thiefTier = tier('thief');
             const clampsTier = tier('clamps');
             const anchorTier = tier('anchor');
             const pogoStickTier = tier('pogoStick');
@@ -13633,8 +13774,9 @@
                 greenLayupBonus: norm(drivingLayup) * 0.12 + slitheryTier * 0.025,
                 fadeGreenBonus: norm(movingShot) * 0.12 + difficultShotsTier * 0.024 + spaceCreatorTier * 0.012,
                 fadeSepBonus: Math.max(-0.25, norm(movingShot) * 0.85) + spaceCreatorTier * 0.24,
-                stealChance: Math.max(0.14, Math.min(0.58, 0.25 + norm(steal) * 0.45 + gloveTier * 0.045 + wsRel * 0.008)),
-                stealReach: Math.max(2.15, 2.35 + gloveTier * 0.14 + wsRel * 0.045),
+                stealChance: Math.max(0.14, Math.min(0.58, 0.25 + norm(steal) * 0.45 + thiefTier * 0.045 + wsRel * 0.008)),
+                stealReach: Math.max(2.15, 2.35 + thiefTier * 0.14 + wsRel * 0.045),
+                stealResistMult: [1.0, 0.78, 0.60, 0.45, 0.32][onAStringTier] || 1.0,
                 crossoverCooldown: Math.max(0.20, 0.36 - norm(ballHandle) * 0.14 - handlesForDaysTier * 0.026),
                 comboWindow: 2.25 + handlesForDaysTier * 0.32,
                 crossoverBurstBonus: quickFirstStepTier * 0.55,
@@ -13655,7 +13797,8 @@
                 ankleBreakerTier,
                 quickFirstStepTier,
                 handlesForDaysTier,
-                gloveTier,
+                onAStringTier,
+                thiefTier,
                 clampsTier,
                 anchorTier,
                 pogoStickTier,
@@ -15831,6 +15974,7 @@
                 actor.remoteSprinting = !!msg.sprinting;
                 if (msg.hand) actor.dribbleHand = msg.hand;
                 if (msg.shotType) actor.lastShotType = msg.shotType;
+                if (typeof msg.onAStringTier === 'number') actor.remoteOnAStringTier = Math.max(0, Math.min(4, msg.onAStringTier));
             } else if (msg.type === 'ai_sync' && !mode2v2.isHost && msg.slots) {
                 Object.keys(msg.slots).forEach((sl) => {
                     const role = slotToLocalRole(sl);
@@ -16001,6 +16145,11 @@
                 ballState.vel.set(msg.vx, msg.vy, msg.vz);
                 playSound('steal');
                 updateActionButtonsUI();
+            } else if (msg.type === 'steal_resisted2v2') {
+                if (slotToLocalRole(msg.victimSlot) === 'player') {
+                    const oasTier = getActiveBuildModifiers().onAStringTier || 0;
+                    if (oasTier > 0) triggerBadgePopup('onAString', oasTier);
+                }
             } else if (msg.type === 'claim_reb2v2' && mode2v2.isHost) {
                 if (ballState.active && !ballState.scored) {
                     const claimRole = slotToLocalRole(msg.slot);
