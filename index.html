@@ -107,6 +107,36 @@
         .stat-value.streak { color: #fbbf24; }
         .stat-value.opp { color: #f87171; }
 
+        .stat-box.shot-clock-box {
+            min-width: 78px;
+            background: rgba(15, 10, 10, 0.68);
+            border: 1px solid rgba(251, 146, 60, 0.38);
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .stat-value.shot-clock {
+            color: #fb923c;
+            font-variant-numeric: tabular-nums;
+        }
+        .stat-box.shot-clock-box.warn {
+            border-color: rgba(250, 204, 21, 0.65);
+            box-shadow: 0 0 12px rgba(250, 204, 21, 0.18);
+        }
+        .stat-box.shot-clock-box.warn .stat-value.shot-clock {
+            color: #facc15;
+        }
+        .stat-box.shot-clock-box.urgent {
+            border-color: rgba(248, 113, 113, 0.85);
+            box-shadow: 0 0 16px rgba(239, 68, 68, 0.34);
+            animation: shotClockPulse 0.6s ease-in-out infinite;
+        }
+        .stat-box.shot-clock-box.urgent .stat-value.shot-clock {
+            color: #f87171;
+        }
+        @keyframes shotClockPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.045); }
+        }
+
         .menu-trigger-btn {
             background: rgba(31, 41, 55, 0.95);
             border: 1px solid rgba(255, 255, 255, 0.18);
@@ -2519,6 +2549,10 @@
                     <div class="stat-label" id="p2ScoreLabel">Opponent</div>
                     <div class="stat-value opp" id="oppScoreDisplay">0</div>
                 </div>
+                <div class="stat-box shot-clock-box" id="shotClockBox" style="display:none;">
+                    <div class="stat-label">Shot Clock</div>
+                    <div class="stat-value shot-clock" id="shotClockDisplay">24</div>
+                </div>
                 <div class="stat-box">
                     <div class="stat-label" id="streakLabel">Streak</div>
                     <div class="stat-value streak" id="streakDisplay">0</div>
@@ -3532,6 +3566,8 @@
         const streakLabel = document.getElementById('streakLabel');
         const streakDisplay = document.getElementById('streakDisplay');
         const bestDisplay = document.getElementById('bestDisplay');
+        const shotClockBox = document.getElementById('shotClockBox');
+        const shotClockDisplay = document.getElementById('shotClockDisplay');
         const zoneBadge = document.getElementById('zoneBadge');
         const zoneDist = document.getElementById('zoneDist');
         const contestDot = document.getElementById('contestDot');
@@ -3809,12 +3845,15 @@
         const THREE_PT_RADIUS = 7.24;
         const LAYUP_RANGE_METERS = 3.85;
         const DUNK_RANGE_METERS = 3.65;
+        const SHOT_CLOCK_SECONDS = 24;
 
         const state = {
             score: 0,
             oppScore: 0,
             streak: 0,
             best: 0,
+            shotClock: SHOT_CLOCK_SECONDS,
+            shotClockLastBeepSec: 6,
             isPaused: false,
             offlineSide: 'offense', // 'offense' or 'defense'
             pos: new THREE.Vector3(0, 0, -4.5),
@@ -4777,6 +4816,48 @@
                     gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
                     osc2.start(now + 0.02);
                     osc2.stop(now + 0.22);
+                } else if (type === 'buzzer') {
+                    // Authentic low-pitch arena shot-clock horn
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(118, now);
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.24, now + 0.02);
+                    gain.gain.setValueAtTime(0.22, now + 0.50);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.64);
+                    osc.start(now);
+                    osc.stop(now + 0.64);
+
+                    const osc2 = audioCtx.createOscillator();
+                    const g2 = audioCtx.createGain();
+                    osc2.connect(g2);
+                    g2.connect(audioCtx.destination);
+                    osc2.type = 'sawtooth';
+                    osc2.frequency.setValueAtTime(123.5, now);
+                    g2.gain.setValueAtTime(0.001, now);
+                    g2.gain.linearRampToValueAtTime(0.18, now + 0.02);
+                    g2.gain.setValueAtTime(0.16, now + 0.50);
+                    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.64);
+                    osc2.start(now);
+                    osc2.stop(now + 0.64);
+
+                    const osc3 = audioCtx.createOscillator();
+                    const g3 = audioCtx.createGain();
+                    osc3.connect(g3);
+                    g3.connect(audioCtx.destination);
+                    osc3.type = 'square';
+                    osc3.frequency.setValueAtTime(236, now);
+                    g3.gain.setValueAtTime(0.001, now);
+                    g3.gain.linearRampToValueAtTime(0.09, now + 0.02);
+                    g3.gain.exponentialRampToValueAtTime(0.001, now + 0.60);
+                    osc3.start(now);
+                    osc3.stop(now + 0.60);
+                } else if (type === 'shot_tick') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(920, now);
+                    gain.gain.setValueAtTime(0.055, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+                    osc.start(now);
+                    osc.stop(now + 0.045);
                 }
             } catch (e) {}
         }
@@ -6765,6 +6846,94 @@
             });
         }
 
+        function isShotClockEnabled() {
+            return mpState.active || mode2v2.active || mode1v1Ai.active || state.offlineSide === 'offense' || state.offlineSide === 'defense';
+        }
+
+        function updateShotClockUI() {
+            if (!shotClockBox || !shotClockDisplay) return;
+            const enabled = isShotClockEnabled();
+            shotClockBox.style.display = enabled ? 'block' : 'none';
+            if (!enabled) return;
+            const sc = Math.max(0, Math.min(SHOT_CLOCK_SECONDS, state.shotClock));
+            shotClockDisplay.textContent = sc <= 5.0 ? sc.toFixed(1) : String(Math.ceil(sc));
+            shotClockBox.classList.toggle('urgent', sc <= 5.0);
+            shotClockBox.classList.toggle('warn', sc > 5.0 && sc <= 7.0);
+        }
+
+        function resetShotClock(sec = SHOT_CLOCK_SECONDS) {
+            state.shotClock = sec;
+            state.shotClockLastBeepSec = 6;
+            updateShotClockUI();
+        }
+
+        function getShotClockViolatingSide() {
+            if (mode2v2.active) {
+                return mode2v2.possessionTeam === 'blue' ? 'my' : 'opp';
+            }
+            if (mpState.active) {
+                const myBall = state.hasBall || ballState.shooter === 'self' ||
+                    (mpState.isHost ? mpState.ballOwner === 'host' : mpState.ballOwner === 'guest');
+                return myBall ? 'my' : 'opp';
+            }
+            return state.offlineSide === 'offense' ? 'my' : 'opp';
+        }
+
+        function callShotClockViolation(violatingSide, broadcast = true) {
+            if (state.deadBallTimer > 0 || !isShotClockEnabled()) return;
+            state.shotClock = 0;
+            updateShotClockUI();
+            playSound('buzzer');
+
+            const isPracticeOff = !mpState.active && !mode2v2.active && !mode1v1Ai.active && state.offlineSide === 'offense';
+            const isPracticeDef = !mpState.active && !mode2v2.active && !mode1v1Ai.active && state.offlineSide === 'defense';
+            const nextSide = violatingSide === 'my' ? 'opp' : 'my';
+
+            let text = violatingSide === 'my' ? 'SHOT CLOCK VIOLATION! • TURNOVER' : 'OPP SHOT CLOCK VIOLATION! • YOUR BALL';
+            let color = violatingSide === 'my' ? '#f87171' : '#4ade80';
+
+            if (isPracticeOff) {
+                if (state.streak > 0) {
+                    state.streak = 0;
+                    streakDisplay.textContent = '0';
+                }
+                text = 'SHOT CLOCK VIOLATION! • CHECK BALL';
+                color = '#f87171';
+            } else if (isPracticeDef) {
+                state.score += 1;
+                state.streak += 1;
+                if (state.score > state.best) state.best = state.score;
+                recordPlayerStat('stops', 1);
+                scoreDisplay.textContent = state.score;
+                streakDisplay.textContent = state.streak;
+                bestDisplay.textContent = state.best;
+                text = 'SHOT CLOCK VIOLATION! +1 STOP';
+                color = '#4ade80';
+            }
+
+            spawnFloatingText(text, color, 1.12, 0.5, 0.34, 'call');
+
+            if (broadcast && mpState.active) {
+                sendMpMessage({
+                    type: 'whistle_call',
+                    callType: 'shot_clock',
+                    violatingHost: violatingSide === 'my' ? mpState.isHost : !mpState.isHost,
+                    text: violatingSide === 'my' ? 'OPP SHOT CLOCK VIOLATION! • YOUR BALL' : 'SHOT CLOCK VIOLATION! • TURNOVER',
+                    color: violatingSide === 'my' ? '#4ade80' : '#f87171'
+                }, true);
+            } else if (broadcast && isMode2v2Networked() && mode2v2.isHost) {
+                send2v2GameEvent({
+                    type: 'whistle2v2',
+                    callType: 'shot_clock',
+                    violatingTeam: violatingSide === 'my' ? mode2v2.myTeam : (mode2v2.myTeam === 'blue' ? 'red' : 'blue')
+                });
+            }
+
+            triggerDeadBall(1.05, () => {
+                awardCheckBallToSide(nextSide);
+            });
+        }
+
         function spawnConfetti(count = 36) {
             const colors = ['#4ade80', '#facc15', '#fb923c', '#60a5fa', '#f472b6'];
             for (let i = 0; i < count; i++) {
@@ -6795,6 +6964,7 @@
             touchCrossBtn.style.display = showDribbleMoves ? 'block' : 'none';
             touchStepbackBtn.style.display = showDribbleMoves ? 'block' : 'none';
             touchShootBtn.textContent = onDef ? '⬆️ Jump' : '🏀 Shoot';
+            updateShotClockUI();
         }
 
         // ==========================================
@@ -7201,6 +7371,7 @@
             state.shotFollowThroughTimer = 0;
             state.crossoverCount = 0;
             state.comboResetTimer = 0;
+            resetShotClock();
 
             mode2v2.possessionTeam = team;
             mode2v2.ballCarrier = carrier || (team === 'blue' ? 'player' : 'opp1');
@@ -8461,6 +8632,7 @@
             state.stunTimer = 0;
             state.fallenTimer = 0;
             state.fallPitch = 0;
+            resetShotClock();
 
             if (mode2v2.active) {
                 reset2v2Possession('blue', 'player', true);
@@ -8915,7 +9087,7 @@
 
             const isPracticeOffense = !mpState.active && !mode2v2.active && !mode1v1Ai.active && state.offlineSide === 'offense';
             const canAiClaimBall = mode2v2.active || mode1v1Ai.active;
-            const chasingRebound = canAiClaimBall && ballState.active && !ballState.scored && (ballState.isLoose || ballState.vel.y < 1.6);
+            const chasingRebound = (canAiClaimBall || (isPracticeOffense && ballState.isLoose)) && ballState.active && !ballState.scored && (ballState.isLoose || ballState.vel.y < 1.6);
             const trackingShotBall = ballState.active && !chasingRebound;
             let focusPos = ballState.active ? ballState.pos : markPos;
             let helpingRim = false;
@@ -8972,8 +9144,10 @@
             }
 
             if (chasingRebound) {
-                const projX = Math.max(COURT_BOUNDS.minX, Math.min(COURT_BOUNDS.maxX, ballState.pos.x + ballState.vel.x * 0.24));
-                const projZ = Math.max(COURT_BOUNDS.minZ, Math.min(COURT_BOUNDS.maxZ, ballState.pos.z + ballState.vel.z * 0.24));
+                const distToBallNow = Math.hypot(ballState.pos.x - actor.pos.x, ballState.pos.z - actor.pos.z);
+                const leadSec = (ballState.isLoose && distToBallNow < 2.3) ? 0.08 : 0.22;
+                const projX = Math.max(COURT_BOUNDS.minX, Math.min(COURT_BOUNDS.maxX, ballState.pos.x + ballState.vel.x * leadSec));
+                const projZ = Math.max(COURT_BOUNDS.minZ, Math.min(COURT_BOUNDS.maxZ, ballState.pos.z + ballState.vel.z * leadSec));
                 actor.targetPos.set(projX, 0, projZ);
                 focusPos = ballState.pos;
             } else if (trackingShotBall) {
@@ -9052,23 +9226,40 @@
                         if (Math.random() < finalStealOdds) {
                             state.hasBall = false;
                             shotState.isCharging = false;
-                            state.stunTimer = isPracticeOffense ? 0.72 : 1.05;
+                            state.stunTimer = isPracticeOffense ? 0.85 : 1.05;
+                            actor.stunTimer = 0;
+                            if (actor === defenderState) aiOffense.stunTimer = 0;
                             ballState.active = true;
                             ballState.isLoose = true;
                             ballState.scored = false;
                             ballState.willScore = false;
                             ballState.shooter = 'loose';
                             ballState.lastTouchedBy = 'ai';
-                            ballState.pickupCooldown = 0.34;
-                            ballState.stolenFrom = isPracticeOffense ? null : 'self';
-                            ballState.stolenLockTimer = isPracticeOffense ? 0 : 1.25;
-                            ballState.pos.set(state.pos.x, 1.05, state.pos.z);
+                            ballState.pickupCooldown = 0.24;
+                            ballState.stolenFrom = 'self';
+                            ballState.stolenLockTimer = isPracticeOffense ? 0.95 : 1.25;
+                            ballState.pos.set(state.pos.x, 1.02, state.pos.z);
                             const outX = actor.pos.x - state.pos.x;
                             const outZ = actor.pos.z - state.pos.z;
                             const outLen = Math.hypot(outX, outZ) || 1;
-                            ballState.vel.set((outX / outLen) * 3.1, 2.4, (outZ / outLen) * 3.1);
-                            if (mode2v2.active) mode2v2.ballCarrier = 'air';
+                            ballState.vel.set((outX / outLen) * 2.45, 1.95, (outZ / outLen) * 2.45);
+                            if (mode2v2.active) {
+                                mode2v2.ballCarrier = 'air';
+                                if (isMode2v2Networked() && mode2v2.isHost) {
+                                    send2v2GameEvent({
+                                        type: 'steal2v2',
+                                        victimSlot: mode2v2.mySlot,
+                                        bx: Number(ballState.pos.x.toFixed(2)),
+                                        by: Number(ballState.pos.y.toFixed(2)),
+                                        bz: Number(ballState.pos.z.toFixed(2)),
+                                        vx: Number(ballState.vel.x.toFixed(2)),
+                                        vy: Number(ballState.vel.y.toFixed(2)),
+                                        vz: Number(ballState.vel.z.toFixed(2))
+                                    });
+                                }
+                            }
                             playSound('steal');
+                            spawnFloatingText('BALL POKED LOOSE!', '#f87171', 1.02, 0.5, 0.38);
                             updateActionButtonsUI();
                         } else if (mods.onAStringTier > 0) {
                             triggerBadgePopup('onAString', mods.onAStringTier);
@@ -9284,13 +9475,12 @@
             }
 
             if (offObj.stunTimer > 0) {
-                offObj.stunTimer = Math.max(0, offObj.stunTimer - dt);
                 mesh.position.set(actor.pos.x, 0, actor.pos.z);
                 mesh.rotation.y = Math.atan2(HOOP_POS.x - actor.pos.x, HOOP_POS.z - actor.pos.z) + Math.sin(performance.now() * 0.03) * 0.24;
                 animateCharacterRig(mesh, { stunned: true, speedRatio: 0 }, dt);
-                if (offObj.stunTimer <= 0 && offObj.action === 'stunned') offObj.action = 'dribble';
                 return;
             }
+            if (offObj.action === 'stunned') offObj.action = 'dribble';
 
             const hasBallNow = is1v1 ? aiOffense.hasBall : (mode2v2.ballCarrier === key && !ballState.active && !mode2v2.pass.active);
 
@@ -9363,7 +9553,7 @@
                         actor.walkPhase += dt * 13.0;
                     } else {
                         offObj.actionTimer -= dt;
-                        if (offObj.actionTimer <= 0) {
+                        if (offObj.actionTimer <= 0 || (isShotClockEnabled() && state.shotClock <= 2.4)) {
                             const contestMult = (key === 'teammate') ? 1.0 : buildMods.defContestMult;
                             const myContest = is1v1
                                 ? computeContestBetween(actor.pos, state.pos, state.jumpY, false, state.fallenTimer > 0, buildMods.defContestMult, actor.heightIn, getPlayerHeightIn())
@@ -9408,17 +9598,19 @@
                                     : 0.72;
                                 const roll = Math.random();
 
-                                if (zone.isLayupRange && myContest.pct < 68) {
+                                const clockUrgent = isShotClockEnabled() && state.shotClock <= 3.2;
+
+                                if (zone.isLayupRange && (myContest.pct < 68 || clockUrgent)) {
                                     // Attack the rim — can rise up for a Poster Dunk or Layup!
                                     startAiRimAttack(actor, offObj, diff, skillInfo);
-                                } else if (!avoidsThree && myContest.pct < openThreshold && hLen < 10.6 && roll < wantsJumperRoll) {
-                                    // Smart open look or mismatch jumper!
+                                } else if (clockUrgent || (!avoidsThree && myContest.pct < openThreshold && hLen < 10.6 && roll < wantsJumperRoll)) {
+                                    // Smart open look, mismatch jumper, or beat-the-shot-clock pull-up!
                                     offObj.action = 'charging';
                                     offObj.isDunk = false;
                                     offObj.isLayup = false;
-                                    offObj.isFadeaway = false;
-                                    offObj.lastShotType = 'jumper';
-                                    offObj.chargeDuration = 0.41;
+                                    offObj.isFadeaway = clockUrgent && myContest.pct > 30;
+                                    offObj.lastShotType = offObj.isFadeaway ? 'fadeaway' : 'jumper';
+                                    offObj.chargeDuration = clockUrgent ? 0.35 : 0.41;
                                     offObj.chargeTimer = offObj.chargeDuration;
                                     actor.jumpVel = 4.7;
                                 } else if (!avoidsThree && nearestDist < 2.9 && hLen > 4.2 && hLen < 10.4 && roll < bDribFreq * bStepbackRatio) {
@@ -9896,11 +10088,43 @@
             if (state.stepbackRecentTimer > 0) state.stepbackRecentTimer = Math.max(0, state.stepbackRecentTimer - dt);
             if (state.shotFollowThroughTimer > 0) state.shotFollowThroughTimer = Math.max(0, state.shotFollowThroughTimer - dt);
             if (state.stunTimer > 0) state.stunTimer = Math.max(0, state.stunTimer - dt);
+            if (aiOffense.stunTimer > 0) aiOffense.stunTimer = Math.max(0, aiOffense.stunTimer - dt);
+            if (defenderState.stunTimer > 0) defenderState.stunTimer = Math.max(0, defenderState.stunTimer - dt);
+            if (defender2State.stunTimer > 0) defender2State.stunTimer = Math.max(0, defender2State.stunTimer - dt);
+            if (teammateState.stunTimer > 0) teammateState.stunTimer = Math.max(0, teammateState.stunTimer - dt);
             if (state.camShake > 0) state.camShake = Math.max(0, state.camShake - dt * 2.8);
             if (ballState.pickupCooldown > 0) ballState.pickupCooldown = Math.max(0, ballState.pickupCooldown - dt);
             if (ballState.stolenLockTimer > 0) {
                 ballState.stolenLockTimer = Math.max(0, ballState.stolenLockTimer - dt);
                 if (ballState.stolenLockTimer <= 0) ballState.stolenFrom = null;
+            }
+
+            // 24-Second Shot Clock Tick & Expiration
+            if (
+                isShotClockEnabled() &&
+                state.deadBallTimer <= 0 &&
+                !state.checkUpWaitingMove &&
+                !mode1v1Ai.matchEnded &&
+                !mode2v2.matchEnded &&
+                !mpState.matchEnded &&
+                !ballState.scored
+            ) {
+                if (state.shotClock > 0) {
+                    state.shotClock = Math.max(0, state.shotClock - dt);
+                    const ceilSec = Math.ceil(state.shotClock);
+                    if (ceilSec <= 5 && ceilSec >= 1 && ceilSec < state.shotClockLastBeepSec) {
+                        state.shotClockLastBeepSec = ceilSec;
+                        playSound('shot_tick');
+                    }
+                    updateShotClockUI();
+                }
+                if (state.shotClock <= 0) {
+                    const isAuthoritativeClock = (!mpState.active || mpState.isHost) && (!isMode2v2Networked() || mode2v2.isHost);
+                    const shotInFlight = ballState.active && !ballState.isLoose;
+                    if (!shotInFlight && isAuthoritativeClock) {
+                        callShotClockViolation(getShotClockViolatingSide(), true);
+                    }
+                }
             }
 
             state.defenseCamActive = isPlayerOnDefenseView();
@@ -11047,6 +11271,7 @@
                         }
                     } else if (!ballState.willScore && distToRimXZ < RIM_RADIUS + BALL_RADIUS * 0.6 && ballState.rimHits < 2) {
                         ballState.rimHits++;
+                        if (isShotClockEnabled()) resetShotClock();
                         triggerHoopRimHit(ballState.pos, ballState.vel);
                         playSound('rim');
                         ballState.vel.y = Math.abs(ballState.vel.y) * 0.45 + 1.8;
@@ -11103,6 +11328,9 @@
                             vSide === 'my' ? 'BALL OUT OF BOUNDS! • TURNOVER' : 'BALL OUT OF BOUNDS! • YOUR BALL',
                             true
                         );
+                    } else if (!isShootaround && isAuthoritative && isShotClockEnabled() && state.shotClock <= 0 && !ballState.isLoose && ballState.rimHits === 0 && hitFloorThisFrame) {
+                        // Shot beat or missed buzzer but hit the floor without touching the rim (airball violation)
+                        callShotClockViolation(getShotClockViolatingSide(), true);
                     }
                 }
 
@@ -11134,13 +11362,16 @@
                 }
 
                 // Live Rebounding & Loose-Ball Pickup
-                if (ballState.vel.y <= 1.2 && ballState.pos.y < 1.9 && ballState.pickupCooldown <= 0) {
+                const loosePickupReady = ballState.isLoose && ballState.pos.y < 2.15;
+                const rebPickupReady = !ballState.isLoose && ballState.vel.y <= 1.2 && ballState.pos.y < 1.9;
+                if ((loosePickupReady || rebPickupReady) && ballState.pickupCooldown <= 0) {
+                    const pickupRad = ballState.isLoose ? 1.44 : 1.22;
                     if (mode2v2.active) {
                         if (!ballState.scored) {
                             if (isMode2v2Networked() && !mode2v2.isHost) {
                                 // Non-host human claims rebound via host so all 4 screens stay synchronized
                                 const myDist = Math.hypot(state.pos.x - ballState.pos.x, state.pos.z - ballState.pos.z);
-                                if (myDist < 1.22 && state.stunTimer <= 0 && state.fallenTimer <= 0 && ballState.stolenFrom !== 'self') {
+                                if (myDist < pickupRad && state.stunTimer <= 0 && state.fallenTimer <= 0 && ballState.stolenFrom !== 'self') {
                                     send2v2GameEvent({ type: 'claim_reb2v2', slot: mode2v2.mySlot });
                                     ballState.pickupCooldown = 0.28;
                                 }
@@ -11152,7 +11383,7 @@
                                     { key: 'opp2', team: 'red', pos: defender2State.pos, ok: defender2State.stunTimer <= 0 && defender2State.fallenTimer <= 0 && ballState.stolenFrom !== 'opp2' }
                                 ];
                                 let winner = null;
-                                let bestD = 1.22;
+                                let bestD = pickupRad;
                                 for (let i = 0; i < candidates.length; i++) {
                                     const c = candidates[i];
                                     if (!c.ok) continue;
@@ -11167,7 +11398,7 @@
                                     } else if (winner.key === 'teammate') {
                                         spawnFloatingText(wasLoose ? 'ALLY LOOSE BALL!' : 'ALLY REBOUND! (PRESS Q)', '#38bdf8', 0.96, 0.5, 0.44);
                                     } else {
-                                        spawnFloatingText('OPPONENT REBOUND!', '#f87171', 0.96, 0.5, 0.44);
+                                        spawnFloatingText(wasLoose ? 'OPPONENT STEAL! PLAY D!' : 'OPPONENT REBOUND!', '#f87171', 0.96, 0.5, 0.44);
                                     }
                                 }
                             }
@@ -11177,36 +11408,56 @@
                         if (!ballState.scored) {
                             const pDist = Math.hypot(state.pos.x - ballState.pos.x, state.pos.z - ballState.pos.z);
                             const aiDist = Math.hypot(defenderState.pos.x - ballState.pos.x, defenderState.pos.z - ballState.pos.z);
-                            const pOk = pDist < 1.22 && state.stunTimer <= 0 && state.fallenTimer <= 0 && ballState.stolenFrom !== 'self';
-                            const aiOk = aiDist < 1.22 && aiOffense.stunTimer <= 0 && defenderState.fallenTimer <= 0 && ballState.stolenFrom !== 'ai';
+                            const pOk = pDist < pickupRad && state.stunTimer <= 0 && state.fallenTimer <= 0 && ballState.stolenFrom !== 'self';
+                            const aiOk = aiDist < pickupRad && aiOffense.stunTimer <= 0 && defenderState.stunTimer <= 0 && defenderState.fallenTimer <= 0 && ballState.stolenFrom !== 'ai';
                             if (pOk && (!aiOk || pDist <= aiDist)) {
                                 const wasLoose = ballState.isLoose;
                                 ballState.active = false;
                                 ballState.isLoose = false;
+                                ballState.stolenFrom = null;
+                                ballState.stolenLockTimer = 0;
+                                aiOffense.stunTimer = 0;
+                                defenderState.stunTimer = 0;
                                 state.offlineSide = 'offense';
                                 state.hasBall = true;
                                 aiOffense.hasBall = false;
                                 aiOffense.action = 'dribble';
+                                resetShotClock();
                                 updateActionButtonsUI();
                                 spawnFloatingText(wasLoose ? 'STEAL SECURED! YOUR BALL' : 'REBOUND! YOUR BALL', '#4ade80', 1.0, 0.5, 0.44);
                             } else if (aiOk) {
+                                const wasLoose = ballState.isLoose;
                                 ballState.active = false;
                                 ballState.isLoose = false;
+                                ballState.stolenFrom = null;
+                                ballState.stolenLockTimer = 0;
+                                aiOffense.stunTimer = 0;
+                                defenderState.stunTimer = 0;
                                 state.offlineSide = 'defense';
                                 state.hasBall = false;
                                 aiOffense.hasBall = true;
                                 aiOffense.action = 'dribble';
                                 aiOffense.actionTimer = 0.65;
+                                resetShotClock();
                                 updateActionButtonsUI();
-                                spawnFloatingText('AI REBOUND! PLAY D!', '#f87171', 1.0, 0.5, 0.44);
+                                spawnFloatingText(wasLoose ? 'AI STEAL! PLAY D!' : 'AI REBOUND! PLAY D!', '#f87171', 1.0, 0.5, 0.44);
                             }
                         }
                     } else {
                         const pickupDist = Math.hypot(state.pos.x - ballState.pos.x, state.pos.z - ballState.pos.z);
                         const isPracticeOffense = !mpState.active && state.offlineSide === 'offense';
-                        const canPickUp = state.stunTimer <= 0 && state.fallenTimer <= 0 && (isPracticeOffense || ballState.stolenFrom !== 'self');
+                        const aiDist = Math.hypot(defenderState.pos.x - ballState.pos.x, defenderState.pos.z - ballState.pos.z);
+                        const aiCanStealClaim = isPracticeOffense && ballState.isLoose && !ballState.scored && aiDist < pickupRad && defenderState.fallenTimer <= 0 && ballState.stolenFrom !== 'ai';
+                        const canPickUp = state.stunTimer <= 0 && state.fallenTimer <= 0 && ballState.stolenFrom !== 'self';
 
-                        if (pickupDist < 1.28 && canPickUp) {
+                        if (aiCanStealClaim && (!canPickUp || aiDist <= pickupDist)) {
+                            if (state.streak > 0) {
+                                state.streak = 0;
+                                streakDisplay.textContent = '0';
+                            }
+                            spawnFloatingText('AI STEAL! CHECK BALL', '#f87171', 1.0, 0.5, 0.42);
+                            resetBallToPlayer(false);
+                        } else if (pickupDist < (ballState.isLoose ? 1.44 : 1.28) && canPickUp) {
                             if (mpState.active) {
                                 if (!ballState.scored) {
                                     const myRole = mpState.isHost ? 'host' : 'guest';
@@ -11242,6 +11493,7 @@
                                 ballState.stolenFrom = null;
                                 ballState.stolenLockTimer = 0;
                                 state.hasBall = true;
+                                if (isShotClockEnabled()) resetShotClock();
                                 updateActionButtonsUI();
                                 spawnFloatingText(wasLoose ? 'BALL RECOVERED!' : (ballState.scored ? 'CLEAR IT!' : 'REBOUND!'), '#60a5fa', 0.9, 0.5, 0.48);
                             }
@@ -11348,7 +11600,8 @@
                     hand: state.dribbleHand,
                     sprinting: state.isSprinting,
                     shotType: state.lastShotType,
-                    onAStringTier: getActiveBuildModifiers().onAStringTier || 0
+                    onAStringTier: getActiveBuildModifiers().onAStringTier || 0,
+                    ...(mode2v2.isHost ? { sc: Number(state.shotClock.toFixed(1)) } : {})
                 });
                 if (mode2v2.isHost) {
                     const aiSlots = {};
@@ -12153,6 +12406,7 @@
             state.isDunk = false;
             state.crossoverCount = 0;
             state.comboResetTimer = 0;
+            resetShotClock();
 
             if (resetPositions) {
                 state.stunTimer = 0;
@@ -12244,6 +12498,7 @@
             if (mpState.isHost) {
                 msg.owner = mpState.ballOwner;
                 msg.seq = mpState.possSeq;
+                msg.sc = Number(state.shotClock.toFixed(1));
             }
             sendMpMessage(msg, false);
         }
@@ -12395,6 +12650,10 @@
                     mpState.oppSprinting = !!msg.sprinting;
                     if (msg.shotType) mpState.oppShotType = msg.shotType;
                     if (msg.hand) mpState.oppDribbleHand = msg.hand;
+                    if (!mpState.isHost && typeof msg.sc === 'number' && Math.abs(state.shotClock - msg.sc) > 0.35) {
+                        state.shotClock = msg.sc;
+                        updateShotClockUI();
+                    }
 
                     // Guest Self-Healing Possession Check from Host
                     if (!mpState.isHost && msg.owner && msg.seq >= mpState.possSeq && msg.owner !== 'air') {
@@ -12536,6 +12795,15 @@
                         spawnFloatingText(msg.text || 'OUT OF BOUNDS!', msg.color || '#fbbf24', 1.12, 0.5, 0.34, 'call');
                         const nextSide = (mpState.isHost ? !!msg.violatingHost : !msg.violatingHost) ? 'opp' : 'my';
                         triggerDeadBall(0.95, () => {
+                            if (mpState.isHost) awardCheckBallToSide(nextSide);
+                        });
+                    } else if (msg.callType === 'shot_clock') {
+                        state.shotClock = 0;
+                        updateShotClockUI();
+                        playSound('buzzer');
+                        spawnFloatingText(msg.text || 'SHOT CLOCK VIOLATION!', msg.color || '#fbbf24', 1.12, 0.5, 0.34, 'call');
+                        const nextSide = (mpState.isHost ? !!msg.violatingHost : !msg.violatingHost) ? 'opp' : 'my';
+                        triggerDeadBall(1.05, () => {
                             if (mpState.isHost) awardCheckBallToSide(nextSide);
                         });
                     }
@@ -15975,6 +16243,10 @@
                 if (msg.hand) actor.dribbleHand = msg.hand;
                 if (msg.shotType) actor.lastShotType = msg.shotType;
                 if (typeof msg.onAStringTier === 'number') actor.remoteOnAStringTier = Math.max(0, Math.min(4, msg.onAStringTier));
+                if (!mode2v2.isHost && typeof msg.sc === 'number' && Math.abs(state.shotClock - msg.sc) > 0.35) {
+                    state.shotClock = msg.sc;
+                    updateShotClockUI();
+                }
             } else if (msg.type === 'ai_sync' && !mode2v2.isHost && msg.slots) {
                 Object.keys(msg.slots).forEach((sl) => {
                     const role = slotToLocalRole(sl);
@@ -16089,6 +16361,22 @@
                         'call'
                     );
                     triggerDeadBall(0.95, () => {
+                        if (mode2v2.isHost) awardCheckBallToSide(myTeamViolated ? 'opp' : 'my');
+                    });
+                } else if (msg.callType === 'shot_clock') {
+                    const myTeamViolated = msg.violatingTeam === mode2v2.myTeam;
+                    state.shotClock = 0;
+                    updateShotClockUI();
+                    playSound('buzzer');
+                    spawnFloatingText(
+                        myTeamViolated ? 'SHOT CLOCK VIOLATION! • TURNOVER' : 'OPP SHOT CLOCK VIOLATION! • YOUR BALL',
+                        myTeamViolated ? '#f87171' : '#4ade80',
+                        1.12,
+                        0.5,
+                        0.34,
+                        'call'
+                    );
+                    triggerDeadBall(1.05, () => {
                         if (mode2v2.isHost) awardCheckBallToSide(myTeamViolated ? 'opp' : 'my');
                     });
                 }
