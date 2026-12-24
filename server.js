@@ -62,13 +62,15 @@ function sanitizeClientId(raw) {
 
 function sanitizeProfile(raw, fallbackId) {
   const p = raw && typeof raw === 'object' ? raw : {};
+  const skin = (p.mascotSkin === 'santa' || p.mascotSkin === 'elf') ? p.mascotSkin : 'none';
   return {
     clientId: sanitizeClientId(p.clientId || fallbackId),
     username: String(p.username || 'Player').replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 16) || 'Player',
     playerId: String(p.playerId || '').replace(/[^a-zA-Z0-9#_-]/g, '').slice(0, 20),
     heightIn: Math.max(68, Math.min(86, Number(p.heightIn) || 76)),
     jerseyColor: typeof p.jerseyColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.jerseyColor) ? p.jerseyColor : '#2563eb',
-    shortsColor: typeof p.shortsColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.shortsColor) ? p.shortsColor : '#1e3a8a'
+    shortsColor: typeof p.shortsColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.shortsColor) ? p.shortsColor : '#1e3a8a',
+    mascotSkin: skin
   };
 }
 
